@@ -1,0 +1,66 @@
+{
+  "name": "dsh-sculta-3d",
+  "version": "0.1.4",
+  "description": "Sculta 3D modeling for DeepSeek Harness: five sculta tools, a /scu3d workbench window and an embedded GLB viewer.",
+  "license": "GPL-3.0-or-later",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Wuqiu-Ying/dsh-sculta-3d.git"
+  },
+  "homepage": "https://github.com/Wuqiu-Ying/dsh-sculta-3d#readme",
+  "bugs": {
+    "url": "https://github.com/Wuqiu-Ying/dsh-sculta-3d/issues"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./client/index.js"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "3d",
+    "cad",
+    "modeling",
+    "sculta",
+    "wasm",
+    "glb"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "files": [
+    "lib",
+    "client",
+    "viewer",
+    "vendor",
+    "locale",
+    "examples",
+    "docs",
+    "cordis.patch.yml",
+    "icon.svg",
+    "README.md",
+    "LICENSE",
+    "NOTICE.md",
+    "CHANGELOG.md",
+    "README_EN.md",
+    "assets"
+  ],
+  "scripts": {
+    "test": "node tests/smoke.mjs && node tests/commands.mjs && node tests/window.mjs && node tests/host.mjs && node tests/update.mjs"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-sidebar-right"
+      ]
+    }
+  }
+}

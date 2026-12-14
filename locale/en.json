@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Sculta 3D modeling",
+    "description": "Headless 3D modeling in pure Rust/WASM: five sculta tools, a /scu3d console window and GLB preview. Enable to mount, disable to hand everything back.",
+    "detail": "docs/DETAIL.md"
+  }
+}

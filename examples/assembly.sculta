@@ -1,0 +1,7 @@
+# 装配演示：一个底板 + 立柱 + 带孔凸台，三个独立零件
+# 用 --scene 才会把三个零件一起导出（否则只导最后一个）
+# 运行： ./sculta.sh eval examples/assembly.sculta --scene --out out/assembly.glb --render out/assembly.png
+units("mm")
+base = box(60, 40, 6, z0=0)
+post = cyl(4, 24, z0=6, at=(-15, 0, 0))
+boss = cyl(6, 10, z0=6, at=(15, 0, 0)) | cut(cyl(3, 12, z0=6, at=(15, 0, 0)))

@@ -1,0 +1,17 @@
+# dsh-sculta-3d bundle patch
+#
+# One row: the Host plugin. It registers four tools (sculta_eval / sculta_inspect
+# / sculta_tx / sculta_export) and the /scu3d command at activation, and the
+# Client half travels with the package's `dsh.client` section.
+#
+# Install with the plugin manager, or:
+#   dsh plugin --profile <profile> add link:<absolute path to this folder>
+- insert:
+    - id: dsh-sculta-3d
+      name: dsh-sculta-3d
+      config:
+        projectsDir: SCULTA
+        defaultUnit: m
+        timeoutMs: 30000
+        updateCheck: true        # 启动时做一次（24h 缓存）引擎更新检查
+        updateCheckHours: 24

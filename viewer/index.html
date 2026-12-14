@@ -1,0 +1,689 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Sculta Viewer</title>
+<style>
+  :root {
+    --bg: #0b1017;
+    --panel: rgba(17,23,33,.92);
+    --line: #2b3747;
+    --text: #dbe4ef;
+    --muted: #8b9bb0;
+    --accent: #4da3ff;
+    --danger: #ff6b7a;
+    --term-h: 200px;
+    --ease: cubic-bezier(.22,.61,.36,1);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text);
+    font: 13px/1.5 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif; }
+  #stage { position: fixed; inset: 0; }
+  #stage canvas { display: block; width: 100%; height: 100%; }
+
+  /* ---------- shared panel chrome ---------- */
+  .panel {
+    position: fixed; top: 16px; z-index: 20; width: 252px; padding: 10px 12px 12px;
+    display: flex; flex-direction: column; gap: 10px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    backdrop-filter: blur(10px); box-shadow: 0 14px 34px rgba(0,0,0,.42);
+    max-height: calc(100vh - 32px); overflow: auto;
+    transition: transform .26s var(--ease), opacity .26s var(--ease), max-height .26s var(--ease);
+  }
+  #panelLeft { left: 56px; }
+  #panelRight { right: 56px; width: 300px; }
+  body[data-left="closed"] #panelLeft { transform: translateX(-120%); opacity: 0; pointer-events: none; }
+  body[data-right="closed"] #panelRight { transform: translateX(120%); opacity: 0; pointer-events: none; }
+  body[data-term="open"] .panel { max-height: calc(100vh - var(--term-h) - 40px); }
+  .panel h2 { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: .08em;
+    text-transform: uppercase; color: var(--muted); }
+
+  /* edge tabs stay visible while the panel is stowed */
+  .edge {
+    position: fixed; top: 50%; transform: translateY(-50%); z-index: 30;
+    width: 34px; height: 76px; padding: 0; border-radius: 10px;
+    background: var(--panel); color: var(--muted); border: 1px solid var(--line);
+    cursor: pointer; font-size: 15px; line-height: 1; backdrop-filter: blur(10px);
+    transition: color .2s, border-color .2s, background .2s;
+  }
+  .edge:hover { color: var(--text); border-color: var(--accent); }
+  .edge.left { left: 8px; }
+  .edge.right { right: 8px; }
+  .edge svg { width: 18px; height: 18px; display: block; margin: 0 auto; color: currentColor;
+    transition: transform .26s var(--ease); }
+  /* expanded → the arrow points at the window border; collapsed → it points back inside */
+  body[data-left="closed"] .edge.left svg { transform: rotate(180deg); }
+  body[data-right="closed"] .edge.right svg { transform: rotate(180deg); }
+  body[data-left="open"] .edge.left, body[data-right="open"] .edge.right { color: var(--accent); }
+
+  /* ---------- controls ---------- */
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+  button.act {
+    flex: 1 1 auto; padding: 6px 8px; border-radius: 6px; cursor: pointer; font: inherit;
+    background: #1b2534; color: var(--text); border: 1px solid var(--line);
+  }
+  button.act:hover { border-color: var(--accent); }
+  button.act.on { background: #12395f; border-color: var(--accent); }
+  button.mini { padding: 3px 7px; font-size: 11px; border-radius: 5px; cursor: pointer;
+    background: #1b2534; color: var(--muted); border: 1px solid var(--line); }
+  button.mini:hover { color: var(--text); border-color: var(--accent); }
+
+  #list { display: flex; flex-direction: column; gap: 4px; overflow: auto; min-height: 36px;
+    border-top: 1px solid var(--line); padding-top: 8px; }
+  #list .item { text-align: left; padding: 5px 7px; font-size: 12px; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; }
+  #list .item.active { border-color: var(--accent); color: var(--text); }
+  #list .empty { color: var(--muted); font-size: 12px; padding: 4px 2px; }
+  #meta { border-top: 1px solid var(--line); padding-top: 8px; color: var(--muted); font-size: 11.5px;
+    white-space: pre-line; }
+  #meta b { color: var(--text); font-weight: 600; }
+
+  details.sec { border-top: 1px solid var(--line); padding-top: 6px; }
+  details.sec > summary {
+    cursor: pointer; list-style: none; display: flex; align-items: center; gap: 6px;
+    font-size: 12px; color: var(--text); padding: 3px 0; user-select: none;
+  }
+  details.sec > summary::-webkit-details-marker { display: none; }
+  details.sec > summary::before { content: "▸"; color: var(--muted); font-size: 10px; transition: transform .2s; }
+  details.sec[open] > summary::before { transform: rotate(90deg); }
+  details.sec > summary .spacer { flex: 1; }
+
+  .ctl { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
+  .panel::-webkit-scrollbar { width: 6px; }
+  .panel::-webkit-scrollbar-thumb { background: #2b3747; border-radius: 3px; }
+  .panel::-webkit-scrollbar-track { background: transparent; }
+  .ctl .lab { width: 34px; color: var(--muted); font-size: 11.5px; flex: none; }
+  .ctl input[type=range] { flex: 1 1 auto; min-width: 0; height: 18px; accent-color: var(--accent); }
+  .ctl input.num {
+    width: 56px; flex: none; text-align: right; padding: 2px 4px; font: 11.5px ui-monospace, Consolas, monospace;
+    color: var(--text); background: #0e1620; border: 1px solid var(--line); border-radius: 5px;
+  }
+  .ctl input.num:focus { outline: none; border-color: var(--accent); }
+  input.num.wide { width: 88px; text-align: center; flex: none; padding: 4px 6px;
+    font: 12px ui-monospace, Consolas, monospace; color: var(--text);
+    background: #0e1620; border: 1px solid var(--line); border-radius: 5px; }
+  input.num.wide:focus { outline: none; border-color: var(--accent); }
+  .gridshift { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 6px 0 2px; }
+  button.chev {
+    width: 28px; height: 28px; flex: none; padding: 0; display: flex; align-items: center; justify-content: center;
+    background: #1b2534; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; cursor: pointer;
+  }
+  button.chev:hover { color: var(--text); border-color: var(--accent); }
+  button.chev svg { width: 16px; height: 16px; }
+  .ctl .unit { color: var(--muted); font-size: 11px; width: 12px; flex: none; }
+  button.step {
+    width: 20px; height: 20px; flex: none; padding: 0; line-height: 1; font-size: 13px;
+    background: #1b2534; color: var(--muted); border: 1px solid var(--line); border-radius: 5px; cursor: pointer;
+  }
+  button.step:hover { color: var(--text); border-color: var(--accent); }
+
+  .vrow { display: flex; gap: 8px; justify-content: space-between; padding: 4px 0 0; }
+  .vcol { display: flex; flex-direction: column; align-items: center; gap: 3px; flex: 1 1 0; min-width: 0; }
+  .vcol .vab { font-size: 10.5px; color: var(--muted); letter-spacing: .04em; }
+  .vcol input.num { width: 100%; min-width: 0; text-align: center; }
+  input.range.v { writing-mode: vertical-lr; direction: rtl; width: 20px; height: 74px; accent-color: var(--accent); }
+  .secfoot { display: flex; justify-content: flex-end; padding-top: 4px; }
+
+  /* ---------- terminal ---------- */
+  #terminal {
+    position: fixed; left: 0; right: 0; bottom: 0; height: var(--term-h); z-index: 40;
+    display: flex; flex-direction: column;
+    background: rgba(10,15,22,.97); border-top: 1px solid var(--line);
+    transition: transform .26s var(--ease);
+  }
+  body[data-term="closed"] #terminal { transform: translateY(calc(100% - 32px)); }
+  #terminal header {
+    position: relative; height: 32px; flex: none; display: flex; align-items: center; gap: 8px;
+    padding: 0 10px; border-bottom: 1px solid var(--line); font-size: 11.5px; color: var(--muted);
+    user-select: none; cursor: ns-resize;
+  }
+  #terminal header .spacer { flex: 1; }
+  #termToggle { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    width: 46px; height: 22px; display: flex; align-items: center; justify-content: center;
+    padding: 0; cursor: pointer; }
+  #termToggle svg { width: 14px; height: 14px; display: block; transition: transform .26s var(--ease); }
+  body[data-term="closed"] #termToggle svg { transform: rotate(180deg); }
+  #termOut {
+    flex: 1 1 auto; overflow: auto; padding: 8px 12px; margin: 0;
+    font: 11.5px/1.55 ui-monospace, Consolas, monospace; white-space: pre-wrap; word-break: break-word;
+  }
+  #termOut .cmd { color: #8fd1ff; }
+  #termOut .err { color: var(--danger); }
+  #termOut .meta { color: #6b7c91; }
+  .term-line { display: flex; align-items: center; gap: 8px; flex: none; padding: 6px 12px;
+    border-top: 1px solid var(--line); background: rgba(14,22,32,.9); }
+  .term-line span { color: var(--accent); font: 11.5px ui-monospace, Consolas, monospace; }
+  .term-line input {
+    flex: 1 1 auto; background: transparent; border: none; outline: none;
+    color: var(--text); font: 12px ui-monospace, Consolas, monospace;
+  }
+  .term-line input::placeholder { color: #5b6a7d; }
+
+  #drop { position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+    background: rgba(10,16,24,.75); border: 2px dashed var(--accent); z-index: 50;
+    font-size: 16px; color: var(--text); }
+  #drop.show { display: flex; }
+</style>
+</head>
+<body data-left="open" data-right="open" data-term="open">
+<div id="stage"></div>
+
+<button id="edgeLeft" class="edge left" title="模型面板（收起 / 展开）" aria-label="模型面板">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square">
+    <path d="M15 5 L8 12 L15 19" />
+  </svg>
+</button>
+<button id="edgeRight" class="edge right" title="场景面板（收起 / 展开）" aria-label="场景面板">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square">
+    <path d="M9 5 L16 12 L9 19" />
+  </svg>
+</button>
+
+<aside id="panelLeft" class="panel">
+  <div class="row" style="justify-content:space-between;align-items:center">
+    <h2>模型</h2>
+  </div>
+  <div class="row">
+    <button class="act" id="fit">重置视角</button>
+    <button class="act" id="wire">线框</button>
+    <button class="act on" id="grid">网格</button>
+  </div>
+  <div class="row">
+    <button class="act" id="spin">自动旋转</button>
+    <button class="act" id="pick">打开本地文件…</button>
+  </div>
+  <div id="list"><div class="empty">扫描中…</div></div>
+  <div id="meta">把 .glb 文件拖进窗口即可预览</div>
+</aside>
+
+<aside id="panelRight" class="panel">
+  <div class="row" style="justify-content:space-between;align-items:center">
+    <h2>场景</h2>
+  </div>
+
+  <details class="sec" open>
+    <summary>背景颜色<span class="spacer"></span></summary>
+    <div id="bgControls"></div>
+    <div class="secfoot"><button class="mini" id="bgReset">↺ 复位</button></div>
+  </details>
+
+  <details class="sec" open>
+    <summary>网格上下平移<span class="spacer"></span></summary>
+    <div class="gridshift">
+      <button class="chev" id="gridUp" title="上移 5 mm" aria-label="网格上移 5 毫米">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M5 15 L12 8 L19 15" /></svg>
+      </button>
+      <input class="num wide" id="gridOffset" type="number" step="5" value="0" aria-label="网格高度（毫米）" />
+      <span class="unit">mm</span>
+      <button class="chev" id="gridDown" title="下移 5 mm" aria-label="网格下移 5 毫米">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M5 9 L12 16 L19 9" /></svg>
+      </button>
+    </div>
+    <div class="secfoot"><button class="mini" id="gridReset">↺ 复位</button></div>
+  </details>
+
+  <details class="sec">
+    <summary>光源位置与亮度<span class="spacer"></span></summary>
+    <div class="vrow" id="lightControls"></div>
+    <div class="secfoot"><button class="mini" id="lightReset">↺ 复位</button></div>
+  </details>
+
+  <details class="sec">
+    <summary>旋转模型<span class="spacer"></span></summary>
+    <div id="rotControls"></div>
+    <div class="secfoot"><button class="mini" id="rotReset">↺ 复位</button></div>
+  </details>
+
+</aside>
+
+<section id="terminal">
+  <header id="termHeader">
+    <span>终端</span>
+    <span style="color:#5b6a7d">sculta CLI</span>
+    <span class="spacer"></span>
+    <button class="mini" id="termClear">清空</button>
+    <button class="mini" id="termToggle" title="收起 / 展开（Ctrl+`）" aria-label="收起或展开终端">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M5 9 L12 16 L19 9" /></svg>
+    </button>
+  </header>
+  <pre id="termOut"></pre>
+  <div class="term-line">
+    <span>sculta&gt;</span>
+    <input id="termCmd" autocomplete="off" spellcheck="false" placeholder="eval examples/flange.sculta --out out/flange.glb" />
+  </div>
+</section>
+
+<div id="drop">松开鼠标载入模型</div>
+<input id="file" type="file" accept=".glb" style="display:none" />
+
+<script src="vendor/three.min.js"></script>
+<script src="vendor/OrbitControls.js"></script>
+<script src="vendor/GLTFLoader.js"></script>
+
+<script type="module">
+import { createGlbViewer } from './glb-viewer.mjs';
+
+const $ = (id) => document.getElementById(id);
+const body = document.body;
+const list = $('list');
+const meta = $('meta');
+const termOut = $('termOut');
+const termCmd = $('termCmd');
+const drop = $('drop');
+
+// ---------------------------------------------------------------- viewer
+const viewer = createGlbViewer({
+  container: $('stage'),
+  THREE: window.THREE,
+  GLTFLoader: window.THREE.GLTFLoader,
+  OrbitControls: window.THREE.OrbitControls,
+  onLoad: (stats) => {
+    currentModel = stats.name;
+    highlightModels();
+    const mm = (v) => (v * 1000).toFixed(Math.abs(v * 1000) >= 10 ? 1 : 2);
+    meta.innerHTML =
+      `<b>${stats.name}</b>\n` +
+      `${stats.meshes} 网格 · ${stats.triangles.toLocaleString()} 三角面\n` +
+      `尺寸 ${mm(stats.size[0])} × ${mm(stats.size[1])} × ${mm(stats.size[2])} mm`;
+  },
+  onError: (message) => showError('解析失败：' + message),
+});
+
+function showError(message) {
+  const line = document.createElement('div');
+  line.className = 'err';
+  line.textContent = '✖ ' + message;
+  termOut.appendChild(line);
+  termOut.scrollTop = termOut.scrollHeight;
+}
+
+// ---------------------------------------------------------------- left panel
+$('fit').onclick = () => viewer.fit();
+$('wire').onclick = (event) => {
+  const on = viewer.setWireframe(!event.currentTarget.classList.contains('on'));
+  event.currentTarget.classList.toggle('on', on);
+};
+$('grid').onclick = (event) => {
+  const on = viewer.setGrid(!event.currentTarget.classList.contains('on'));
+  event.currentTarget.classList.toggle('on', on);
+};
+$('spin').onclick = (event) => {
+  const on = viewer.setAutoRotate(!event.currentTarget.classList.contains('on'));
+  event.currentTarget.classList.toggle('on', on);
+};
+$('pick').onclick = () => $('file').click();
+$('file').onchange = async (event) => {
+  const file = event.target.files && event.target.files[0];
+  if (!file) return;
+  viewer.loadBuffer(await file.arrayBuffer(), file.name);
+};
+
+let lastModelSignature = '';
+let currentModel = '';
+const modelButtons = new Map();
+
+function highlightModels() {
+  for (const [name, button] of modelButtons) {
+    button.classList.toggle('active', name === currentModel);
+  }
+}
+
+async function listModels(force = false) {
+  if (location.protocol === 'file:') {
+    if (lastModelSignature !== 'file') {
+      lastModelSignature = 'file';
+      list.innerHTML = '<div class="empty">文件模式：拖入 .glb 即可</div>';
+    }
+    return;
+  }
+  try {
+    const response = await fetch('/api/models');
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    const items = await response.json();
+    // Only touch the DOM when the snapshot really changed: this polls every
+    // 2.5 s so models exported by the agent appear without a page reload.
+    const signature = items.map((item) => `${item.name}:${item.size ?? 0}`).join('|');
+    if (!force && signature === lastModelSignature) return;
+    lastModelSignature = signature;
+    list.innerHTML = '';
+    modelButtons.clear();
+    if (!items.length) {
+      list.innerHTML = '<div class="empty">SCULTA/ 里还没有 .glb</div>';
+      return;
+    }
+    for (const item of items) {
+      const button = document.createElement('button');
+      button.className = 'item act';
+      button.textContent = item.name;
+      // Tooltip: decode the ?path= parameter so it reads like a Windows path
+      // instead of a percent-encoded URL.
+      let tooltip = item.name;
+      try {
+        const parsed = new URL(item.url, location.href);
+        tooltip = parsed.searchParams.get('path') || item.url;
+      } catch { /* keep the name */ }
+      button.title = tooltip;
+      button.onclick = () => {
+        currentModel = item.name;
+        highlightModels();
+        viewer.loadUrl(item.url, item.name);
+      };
+      modelButtons.set(item.name, button);
+      list.appendChild(button);
+    }
+    highlightModels();
+  } catch {
+    if (!modelButtons.size) {
+      list.innerHTML = '<div class="empty">列表不可用，拖入 .glb 即可</div>';
+    }
+  }
+}
+
+// ---------------------------------------------------------------- panels & animation
+function setSide(side, open) {
+  body.dataset[side] = open ? 'open' : 'closed';
+}
+$('edgeLeft').onclick = () => setSide('left', body.dataset.left !== 'open');
+$('edgeRight').onclick = () => setSide('right', body.dataset.right !== 'open');
+
+// Terminal: the header carries the toggle in its centre and doubles as a resize grip.
+const termEl = $('terminal');
+const termHeader = $('termHeader');
+let termHeight = Number(localStorage.getItem('sculta.termH')) || 200;
+const applyTermHeight = () => document.documentElement.style.setProperty('--term-h', termHeight + 'px');
+applyTermHeight();
+
+function setTerm(open) {
+  body.dataset.term = open ? 'open' : 'closed';
+}
+$('termToggle').onclick = (event) => {
+  event.stopPropagation();
+  setTerm(body.dataset.term !== 'open');
+};
+termHeader.addEventListener('dblclick', (event) => {
+  if (!event.target.closest('button')) setTerm(body.dataset.term !== 'open');
+});
+
+termHeader.addEventListener('pointerdown', (event) => {
+  if (event.target.closest('button')) return;
+  if (body.dataset.term !== 'open') setTerm(true);
+  const startY = event.clientY;
+  const startH = termEl.getBoundingClientRect().height;
+  document.body.style.userSelect = 'none';
+  const onMove = (moveEvent) => {
+    termHeight = clamp(startH + (startY - moveEvent.clientY), 120, Math.max(200, window.innerHeight * 0.85));
+    applyTermHeight();
+  };
+  const onUp = () => {
+    document.body.style.userSelect = '';
+    localStorage.setItem('sculta.termH', String(Math.round(termHeight)));
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+  };
+  window.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', onUp);
+});
+
+// ---------------------------------------------------------------- controls
+const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+
+function control(cfg) {
+  const { label, min, max, step = 1, value, vertical = false, unit = '', steppers = true, onInput } = cfg;
+  const wrap = document.createElement('div');
+  wrap.className = 'ctl';
+  const lab = document.createElement('span');
+  lab.className = 'lab';
+  lab.textContent = label;
+
+  const range = document.createElement('input');
+  range.type = 'range';
+  range.min = min; range.max = max; range.step = step; range.value = value;
+  range.className = vertical ? 'range v' : 'range';
+
+  const num = document.createElement('input');
+  num.type = 'number';
+  num.className = 'num';
+  num.min = min; num.max = max; num.step = step; num.value = value;
+
+  const unitEl = document.createElement('span');
+  unitEl.className = 'unit';
+  unitEl.textContent = unit;
+
+  const minus = document.createElement('button');
+  minus.className = 'step'; minus.type = 'button'; minus.textContent = '−'; minus.title = `-${step}${unit}`;
+  const plus = document.createElement('button');
+  plus.className = 'step'; plus.type = 'button'; plus.textContent = '+'; plus.title = `+${step}${unit}`;
+
+  const sync = (raw, silent = false) => {
+    const v = clamp(Number.isFinite(+raw) ? Math.round(+raw / step) * step : 0, min, max);
+    range.value = v;
+    num.value = v;
+    if (!silent && typeof onInput === 'function') onInput(v);
+    return v;
+  };
+
+  range.oninput = () => sync(range.value);
+  num.oninput = () => sync(num.value);
+  num.onchange = () => sync(num.value);
+  minus.onclick = () => sync(+num.value - step);
+  plus.onclick = () => sync(+num.value + step);
+
+  if (vertical) {
+    wrap.style.display = 'flex';
+    wrap.style.flexDirection = 'column';
+    wrap.style.alignItems = 'center';
+    wrap.style.gap = '3px';
+    wrap.style.flex = '1 1 0';
+    wrap.style.minWidth = '0';
+    wrap.append(lab);
+    if (steppers) wrap.append(plus);
+    wrap.append(range);
+    if (steppers) wrap.append(minus);
+    wrap.append(num);
+    num.style.width = '100%';
+  } else {
+    if (steppers) wrap.append(minus);
+    wrap.append(range);
+    if (steppers) wrap.append(plus);
+    wrap.append(num, unitEl);
+    wrap.prepend(lab);
+  }
+  return { el: wrap, set: (v, silent = true) => sync(v, silent) };
+}
+
+// ---- grid vertical shift (mm) ----
+const GRID_DEFAULT = 0;
+let gridOffsetMm = GRID_DEFAULT;
+const gridInput = $('gridOffset');
+const applyGridOffset = () => {
+  viewer.setGridOffset(gridOffsetMm);
+  gridInput.value = String(gridOffsetMm);
+};
+const setGridOffsetMm = (value) => {
+  gridOffsetMm = clamp(Math.round(Number(value) * 10) / 10 || 0, -500, 500);
+  applyGridOffset();
+};
+gridInput.oninput = () => setGridOffsetMm(gridInput.value);
+gridInput.onchange = () => setGridOffsetMm(gridInput.value);
+$('gridUp').onclick = () => setGridOffsetMm(gridOffsetMm + 5);
+$('gridDown').onclick = () => setGridOffsetMm(gridOffsetMm - 5);
+$('gridReset').onclick = () => setGridOffsetMm(GRID_DEFAULT);
+applyGridOffset();
+
+// ---- background (HSL) ----
+const BG_DEFAULT = { h: 213, s: 35, l: 7 };
+const bg = { ...BG_DEFAULT };
+const applyBg = () => viewer.setBackground(`hsl(${bg.h}, ${bg.s}%, ${bg.l}%)`);
+const bgCtl = {};
+for (const [key, conf] of Object.entries({
+  h: { label: '色调', min: 0, max: 360, unit: '°' },
+  s: { label: '饱和', min: 0, max: 100, unit: '%' },
+  l: { label: '明暗', min: 0, max: 100, unit: '%' },
+})) {
+  bgCtl[key] = control({ ...conf, value: bg[key], onInput: (v) => { bg[key] = v; applyBg(); } });
+  $('bgControls').append(bgCtl[key].el);
+}
+$('bgReset').onclick = () => {
+  Object.assign(bg, BG_DEFAULT);
+  for (const key of Object.keys(BG_DEFAULT)) bgCtl[key].set(bg[key], true);
+  applyBg();
+};
+
+// ---- light: spherical position + brightness (vertical sliders) ----
+const LIGHT_DEFAULT = { x: 0, y: 0, z: 0, b: 100 };
+const light = { ...LIGHT_DEFAULT };
+const applyLight = () => {
+  viewer.setLightRotation(light.x, light.y, light.z);
+  viewer.setLightIntensity(light.b);
+};
+const lightCtl = {};
+for (const [key, conf] of Object.entries({
+  x: { label: 'X', min: -180, max: 180, unit: '°' },
+  y: { label: 'Y', min: -180, max: 180, unit: '°' },
+  z: { label: 'Z', min: -180, max: 180, unit: '°' },
+  b: { label: '亮度', min: 0, max: 200, unit: '%', steppers: false },
+})) {
+  lightCtl[key] = control({
+    ...conf, vertical: true, value: light[key],
+    onInput: (v) => { light[key] = v; applyLight(); },
+  });
+  $('lightControls').append(lightCtl[key].el);
+}
+$('lightReset').onclick = () => {
+  Object.assign(light, LIGHT_DEFAULT);
+  for (const key of Object.keys(LIGHT_DEFAULT)) lightCtl[key].set(light[key], true);
+  applyLight();
+};
+
+// ---- model rotation ----
+const ROT_DEFAULT = { x: 0, y: 0, z: 0 };
+const rot = { ...ROT_DEFAULT };
+const applyRot = () => viewer.setModelRotation(rot.x, rot.y, rot.z);
+const rotCtl = {};
+for (const [key, conf] of Object.entries({
+  x: { label: 'X', min: -360, max: 360, unit: '°' },
+  y: { label: 'Y', min: -360, max: 360, unit: '°' },
+  z: { label: 'Z', min: -360, max: 360, unit: '°' },
+})) {
+  rotCtl[key] = control({ ...conf, value: rot[key], onInput: (v) => { rot[key] = v; applyRot(); } });
+  $('rotControls').append(rotCtl[key].el);
+}
+$('rotReset').onclick = () => {
+  Object.assign(rot, ROT_DEFAULT);
+  for (const key of Object.keys(ROT_DEFAULT)) rotCtl[key].set(rot[key], true);
+  applyRot();
+};
+
+// ---------------------------------------------------------------- terminal
+const history = [];
+let historyIndex = -1;
+let running = false;
+
+function appendTerminal(text, cls = '') {
+  const line = document.createElement('div');
+  if (cls) line.className = cls;
+  line.textContent = text;
+  termOut.appendChild(line);
+  termOut.scrollTop = termOut.scrollHeight;
+}
+
+async function runCommand(line) {
+  if (running) return;
+  const cmd = line.trim();
+  if (!cmd) return;
+  running = true;
+  history.push(cmd);
+  if (history.length > 100) history.shift();
+  historyIndex = history.length;
+  appendTerminal('sculta> ' + cmd, 'cmd');
+  const started = performance.now();
+  try {
+    const response = await fetch('/api/run', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ line: cmd }),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.err || 'HTTP ' + response.status);
+    if (result.out) appendTerminal(result.out.replace(/\n$/, ''));
+    if (result.err) appendTerminal(result.err.replace(/\n$/, ''), 'err');
+    const ms = Math.round(performance.now() - started);
+    appendTerminal(`[exit ${result.code} · ${ms} ms]`, 'meta');
+    if (result.code === 0) listModels();
+  } catch (error) {
+    appendTerminal('✖ ' + (error && error.message ? error.message : String(error)), 'err');
+  } finally {
+    running = false;
+    termCmd.focus();
+  }
+}
+
+termCmd.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    const value = termCmd.value;
+    termCmd.value = '';
+    runCommand(value);
+    return;
+  }
+  if (event.key === 'ArrowUp') {
+    event.preventDefault();
+    if (!history.length) return;
+    historyIndex = Math.max(0, historyIndex - 1);
+    termCmd.value = history[historyIndex] || '';
+    return;
+  }
+  if (event.key === 'ArrowDown') {
+    event.preventDefault();
+    historyIndex = Math.min(history.length, historyIndex + 1);
+    termCmd.value = history[historyIndex] || '';
+  }
+});
+
+$('termClear').onclick = () => { termOut.innerHTML = ''; termCmd.focus(); };
+
+window.addEventListener('keydown', (event) => {
+  if (event.ctrlKey && event.key === '`') {
+    event.preventDefault();
+    setTerm(body.dataset.term !== 'open');
+  }
+});
+
+// ---------------------------------------------------------------- drop & boot
+let depth = 0;
+window.addEventListener('dragenter', (event) => { event.preventDefault(); depth += 1; drop.classList.add('show'); });
+window.addEventListener('dragover', (event) => event.preventDefault());
+window.addEventListener('dragleave', (event) => {
+  event.preventDefault();
+  depth = Math.max(0, depth - 1);
+  if (!depth) drop.classList.remove('show');
+});
+window.addEventListener('drop', async (event) => {
+  event.preventDefault();
+  depth = 0;
+  drop.classList.remove('show');
+  const file = event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0];
+  if (!file) return;
+  if (!file.name.toLowerCase().endsWith('.glb')) {
+    showError('只支持 .glb：.gltf 需要外部 .bin/贴图，其它格式请先用 sculta 导出 glb');
+    return;
+  }
+  viewer.loadBuffer(await file.arrayBuffer(), file.name);
+});
+
+void listModels(true);
+window.setInterval(() => {
+  if (!document.hidden) void listModels();
+}, 2500);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) void listModels();
+});
+const requested = new URLSearchParams(location.search).get('model');
+if (requested) viewer.loadUrl(requested);
+
+window.__scultaViewer = viewer;
+window.__scultaScene = { bg, light, rot, setTerm, setSide };
+</script>
+</body>
+</html>

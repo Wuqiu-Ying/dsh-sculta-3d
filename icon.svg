@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Sculta">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4da3ff"/>
+      <stop offset="1" stop-color="#7c5cff"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#0d1522" stroke="#2b3747"/>
+  <!-- isometric cube: the thing sculta makes -->
+  <path d="M32 12 L52 23 L32 34 L12 23 Z" fill="url(#g)" opacity=".95"/>
+  <path d="M12 23 L32 34 L32 54 L12 43 Z" fill="#2b6cb0" opacity=".9"/>
+  <path d="M52 23 L32 34 L32 54 L52 43 Z" fill="#1e4e86" opacity=".9"/>
+  <path d="M32 12 L52 23 L32 34 L12 23 Z" fill="none" stroke="#bcd7ff" stroke-width="1.4"/>
+  <path d="M12 23 L12 43 L32 54 L52 43 L52 23" fill="none" stroke="#8fb8e8" stroke-width="1.4"/>
+</svg>

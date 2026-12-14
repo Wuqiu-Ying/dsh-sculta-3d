@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Sculta 3D 建模",
+    "description": "纯 Rust / WASM 无头三维建模：五个 sculta 工具、/scu3d 控制台浮窗、GLB 预览。启用即挂载，禁用即归还。",
+    "detail": "docs/DETAIL.md"
+  }
+}
