@@ -22,6 +22,13 @@ window.__ModuleLoader__.load({
       brand: 'var(--dsw-alias-brand-primary, #4da3ff)',
     };
 
+    // Window box defaults and the safest-but-lowest top edge: on the desktop
+    // the DSH title bar overlays the top of the web viewport, so y = 0 would
+    // hide the window header behind it.
+    const WIN_DEFAULT = { width: 860, height: 620 };
+    const WIN_MIN_TOP = 40;
+    const clampTop = (y) => Math.max(WIN_MIN_TOP, Math.min(window.innerHeight - 48, y));
+
     const sessionId = () => {
       try {
         const mounted = api.sidebarRight.mounted;
@@ -98,7 +105,12 @@ window.__ModuleLoader__.load({
         try {
           const raw = localStorage.getItem('sculta.panel.pos');
           const parsed = raw ? JSON.parse(raw) : null;
-          if (parsed && Number.isFinite(parsed.x) && Number.isFinite(parsed.y)) return parsed;
+          if (parsed && Number.isFinite(parsed.x) && Number.isFinite(parsed.y)) {
+            return {
+              x: Math.max(0, Math.min(window.innerWidth - 160, parsed.x)),
+              y: clampTop(parsed.y),
+            };
+          }
         } catch { /* ignore */ }
         return null;
       });
@@ -108,7 +120,7 @@ window.__ModuleLoader__.load({
           const parsed = raw ? JSON.parse(raw) : null;
           if (parsed && parsed.width >= 460 && parsed.height >= 360) return parsed;
         } catch { /* ignore */ }
-        return { width: 860, height: 620 };
+        return { ...WIN_DEFAULT };
       });
       const winRef = React.useRef(null);
       const [project, setProject] = React.useState('');
@@ -297,11 +309,25 @@ window.__ModuleLoader__.load({
         if (!drag.current) return;
         setPos({
           x: Math.max(0, Math.min(window.innerWidth - 160, event.clientX - drag.current.dx)),
-          y: Math.max(0, Math.min(window.innerHeight - 48, event.clientY - drag.current.dy)),
+          y: clampTop(event.clientY - drag.current.dy),
         });
       };
       const endDrag = () => { drag.current = null; };
       const stop = (event) => event.stopPropagation();
+
+      // Centre the window and restore the default size. Useful after the
+      // window was dragged under the DSH title bar or off-screen.
+      const resetWindow = () => {
+        const width = Math.max(460, Math.min(WIN_DEFAULT.width, window.innerWidth - 24));
+        const height = Math.max(360, Math.min(WIN_DEFAULT.height, window.innerHeight - WIN_MIN_TOP - 24));
+        setSize({ width, height });
+        setPos({
+          x: Math.max(0, Math.round((window.innerWidth - width) / 2)),
+          y: Math.max(WIN_MIN_TOP, Math.round((window.innerHeight - height) / 2)),
+        });
+        try { localStorage.setItem('sculta.panel.size', JSON.stringify({ width, height })); } catch { /* ignore */ }
+        setStatus('窗口已复位');
+      };
 
       const btn = {
         border: `1px solid ${C.border}`, background: C.panel2, color: C.text,
@@ -438,8 +464,14 @@ window.__ModuleLoader__.load({
         ),
         viewerPane,
         consolePane,
-        h('div', { style: { padding: '4px 10px', borderTop: `1px solid ${C.border}`, color: C.muted,
-          fontSize: '11px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, status),
+        h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', padding: '4px 10px',
+          borderTop: `1px solid ${C.border}`, color: C.muted, fontSize: '11px' } },
+          h('span', { style: { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, status),
+          h('button', {
+            type: 'button', onPointerDown: stop, onClick: resetWindow,
+            title: '复位：窗口回到屏幕正中并恢复默认大小',
+            style: { ...btn, padding: '2px 8px', fontSize: '11px', flex: '0 0 auto' },
+          }, '复位')),
       );
 
       return h(React.Fragment, null, windowNode, open ? pill : null);
