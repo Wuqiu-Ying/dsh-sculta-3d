@@ -22,12 +22,8 @@ window.__ModuleLoader__.load({
       brand: 'var(--dsw-alias-brand-primary, #4da3ff)',
     };
 
-    // Window box defaults and the safest-but-lowest top edge: on the desktop
-    // the DSH title bar overlays the top of the web viewport, so y = 0 would
-    // hide the window header behind it.
+    // Default window box used by the reset button.
     const WIN_DEFAULT = { width: 860, height: 620 };
-    const WIN_MIN_TOP = 40;
-    const clampTop = (y) => Math.max(WIN_MIN_TOP, Math.min(window.innerHeight - 48, y));
 
     const sessionId = () => {
       try {
@@ -105,12 +101,7 @@ window.__ModuleLoader__.load({
         try {
           const raw = localStorage.getItem('sculta.panel.pos');
           const parsed = raw ? JSON.parse(raw) : null;
-          if (parsed && Number.isFinite(parsed.x) && Number.isFinite(parsed.y)) {
-            return {
-              x: Math.max(0, Math.min(window.innerWidth - 160, parsed.x)),
-              y: clampTop(parsed.y),
-            };
-          }
+          if (parsed && Number.isFinite(parsed.x) && Number.isFinite(parsed.y)) return parsed;
         } catch { /* ignore */ }
         return null;
       });
@@ -309,7 +300,7 @@ window.__ModuleLoader__.load({
         if (!drag.current) return;
         setPos({
           x: Math.max(0, Math.min(window.innerWidth - 160, event.clientX - drag.current.dx)),
-          y: clampTop(event.clientY - drag.current.dy),
+          y: Math.max(0, Math.min(window.innerHeight - 48, event.clientY - drag.current.dy)),
         });
       };
       const endDrag = () => { drag.current = null; };
@@ -319,11 +310,11 @@ window.__ModuleLoader__.load({
       // window was dragged under the DSH title bar or off-screen.
       const resetWindow = () => {
         const width = Math.max(460, Math.min(WIN_DEFAULT.width, window.innerWidth - 24));
-        const height = Math.max(360, Math.min(WIN_DEFAULT.height, window.innerHeight - WIN_MIN_TOP - 24));
+        const height = Math.max(360, Math.min(WIN_DEFAULT.height, window.innerHeight - 24));
         setSize({ width, height });
         setPos({
           x: Math.max(0, Math.round((window.innerWidth - width) / 2)),
-          y: Math.max(WIN_MIN_TOP, Math.round((window.innerHeight - height) / 2)),
+          y: Math.max(0, Math.round((window.innerHeight - height) / 2)),
         });
         try { localStorage.setItem('sculta.panel.size', JSON.stringify({ width, height })); } catch { /* ignore */ }
         setStatus('窗口已复位');
