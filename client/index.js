@@ -320,6 +320,21 @@ window.__ModuleLoader__.load({
         setStatus('窗口已复位');
       };
 
+      // The viewer page's left-panel "浮窗复位" button cannot reach this
+      // component (cross-origin iframe), so it posts a message instead.
+      React.useEffect(() => {
+        if (!port) return undefined;
+        const viewerOrigin = `http://127.0.0.1:${port}`;
+        const onMessage = (event) => {
+          if (event.origin !== viewerOrigin) return;
+          if (!event.data || event.data.type !== 'sculta-window-reset') return;
+          setMini(false);
+          resetWindow();
+        };
+        window.addEventListener('message', onMessage);
+        return () => window.removeEventListener('message', onMessage);
+      }, [port]);
+
       const btn = {
         border: `1px solid ${C.border}`, background: C.panel2, color: C.text,
         borderRadius: '6px', cursor: 'pointer', padding: '4px 8px', font: '11.5px system-ui,sans-serif',

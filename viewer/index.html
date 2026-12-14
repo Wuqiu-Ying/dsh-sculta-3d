@@ -193,6 +193,9 @@
     <button class="act" id="spin">自动旋转</button>
     <button class="act" id="pick">打开本地文件…</button>
   </div>
+  <div class="row">
+    <button class="act" id="winReset" title="把浮窗移回屏幕正中并恢复默认大小">浮窗复位</button>
+  </div>
   <div id="list"><div class="empty">扫描中…</div></div>
   <div id="meta">把 .glb 文件拖进窗口即可预览</div>
 </aside>
@@ -313,6 +316,13 @@ $('spin').onclick = (event) => {
   event.currentTarget.classList.toggle('on', on);
 };
 $('pick').onclick = () => $('file').click();
+// The viewer runs in an iframe (different origin), so it cannot reset the
+// floating window directly — it posts a message the workbench listens for.
+if (window.parent === window) {
+  $('winReset').style.display = 'none';
+} else {
+  $('winReset').onclick = () => window.parent.postMessage({ type: 'sculta-window-reset' }, '*');
+}
 $('file').onchange = async (event) => {
   const file = event.target.files && event.target.files[0];
   if (!file) return;
